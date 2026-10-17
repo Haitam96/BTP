@@ -5,3 +5,5 @@ storage/*
 !storage/.gitkeep
 backups/
 *.log
+pieces-reelles/
+haitam96/

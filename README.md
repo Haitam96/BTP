@@ -25,7 +25,7 @@ Comptes de démonstration (projet fictif uniquement) : `admin@`, `conducteur@`, 
 ## Tests
 
 ```bash
-npm test          # 38 tests : domaine, import (CSV, Excel, Word, PDF, OCR), règles et droits, démo, scénario de bout en bout
+npm test          # 40 tests : domaine, import (CSV, Excel, Word tableaux et descriptifs, PDF, OCR), règles et droits, démo, scénario de bout en bout
 npm run typecheck
 npm run test:ui   # test navigateur (Playwright) sur la démo — serveur lancé sur le port 3001
 ```
@@ -42,6 +42,17 @@ Le scénario de bout en bout (`tests/e2e.test.ts`) : importer et confirmer un pr
 
 Exemples fictifs d'import : `examples/`.
 
+### CPS / CPT en Word avec descriptif des prix
+
+Beaucoup de CPS marocains décrivent les prix un par un (« PRIX 101. FOUILLES… », « Unité : mètre cube, au prix »), avec une numérotation **automatique** de Word : le numéro n'existe pas dans le texte. L'import « Prix » d'un `.docx` reconstitue ces numéros à partir du sommaire (signets `_Toc`) et du calcul de la numérotation Word (`numbering.xml`). Il lit les sous-prix écrits dans le texte (« … au prix N°501-a »), l'unité, les règles de métré et le chapitre (qui devient le lot). Il signale les anomalies : unité absente, ambiguë ou contradictoire, renvoi vers un autre numéro, numérotation incohérente, désignations identiques. Le PU et les quantités restent vides : ils viennent du BPU et du DQE. Réimporter le CPS n'efface jamais un PU connu.
+
+Import en ligne de commande (même contrôle, validation ensuite dans l'application) :
+```bash
+npm run import:piece -- --projet CODE --nom-projet "Nom" --utilisateur vous@exemple.ma \
+  --type CPS --titre "CPS …" --version 20260706 --fichier chemin/piece.docx --cibles prix,clauses --source "origine de la pièce"
+```
+Rangez les pièces réelles dans `pieces-reelles/` : ce dossier est exclu du dépôt Git, comme `data/` et `storage/`.
+
 ## Architecture (choix et justification)
 
 | Couche | Choix | Pourquoi | Licence |
@@ -53,7 +64,7 @@ Exemples fictifs d'import : `examples/`.
 | Gantt | composant **SVG maison** | contrôle total : 4 types de liens, référence et réel superposés, glisser-déposer avec aperçu d'impact | — |
 | Excel | **ExcelJS** (lecture et export) | `.xlsx` sans exécuter de macros | MIT |
 | PDF | **pdfjs-dist** (lecture), **PDFKit** (rapports) | extraction avec positions et page ; rapports PDF | Apache-2.0 / MIT |
-| Word | **mammoth** + node-html-parser | tableaux et paragraphes des `.docx` | BSD-2 / MIT |
+| Word | **mammoth** + node-html-parser ; lecture XML directe avec **JSZip** | tableaux et paragraphes des `.docx` ; sommaire, signets et numérotation automatique pour les descriptifs de prix | BSD-2 / MIT ; JSZip : MIT ou GPL-3.0 (double licence, utilisée sous MIT) |
 | OCR | **Tesseract** + `pdftoppm` (binaires système, facultatifs) | PDF scannés, sans service payant | Apache-2.0 / GPL (outil externe appelé en processus séparé) |
 
 Aucun service payant ni API d'IA n'est utilisé. L'extraction se fait par règles explicites, et chaque ligne extraite reste corrigible à la main.

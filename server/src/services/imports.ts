@@ -6,6 +6,7 @@ import { audit } from '../lib/audit.js';
 import { parseGrid, detectHeader, type CandidateRow, type ColumnMap, type Grid, type Issue } from '../import/tabular.js';
 import { readCsv, readDocx, readExcel, readPdfText, pdfLinesToGrid, textLinesToGrid, ocrAvailable, ocrPdf } from '../import/readers.js';
 import { extractClauses } from '../import/clauses.js';
+import { readDocxStructure, extractPriceDescriptions, clauseParagraphs, type PriceDescriptionRow } from '../import/docx-structure.js';
 import { normalizeUnit, unitsCompatible } from '../domain/units.js';
 
 type Target = 'prix' | 'quantites' | 'clauses';
@@ -24,7 +25,11 @@ async function extract(buf: Buffer, mime: string) {
   if (mime === 'text/csv' || mime === 'text/plain') return { parser: 'csv', grids: readCsv(buf), paragraphs: [], baseConfidence: 0.95, messages };
   if (mime.includes('wordprocessingml')) {
     const d = await readDocx(buf);
-    return { parser: 'word', grids: d.grids, paragraphs: d.paragraphs, baseConfidence: 0.85, messages };
+    const st = await readDocxStructure(buf);
+    const descr = extractPriceDescriptions(st);
+    const paragraphs = clauseParagraphs(st);
+    if (descr.rows.length >= 3) return { parser: 'word', grids: d.grids, paragraphs, baseConfidence: 0.85, messages, descriptif: descr };
+    return { parser: 'word', grids: d.grids, paragraphs: paragraphs.length ? paragraphs : d.paragraphs, baseConfidence: 0.85, messages };
   }
   if (mime === 'application/pdf') {
     const t = await readPdfText(buf);
@@ -100,10 +105,10 @@ function hierarchyMap(db: DB, pid: number) {
   return new Map((db.prepare('SELECT kind, rank FROM document_hierarchy WHERE project_id=? AND validated_at IS NOT NULL').all(pid) as any[]).map(h => [h.kind, h.rank]));
 }
 
-const insertRow = (db: DB, batchId: number, r: CandidateRow & { target_price_id?: number | null }) =>
-  db.prepare(`INSERT INTO import_rows(batch_id,row_index,source_location,excerpt,raw,lot_code,number,designation,unit,quantity_text,quantity,unit_price_text,unit_price,amount_text,amount,price_kind,confidence,issues,decision,target_price_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(batchId, r.row_index, r.source_location, r.excerpt, JSON.stringify(r.raw), r.lot_code, r.number, r.designation, r.unit,
-    r.quantity_text, r.quantity, r.unit_price_text, r.unit_price, r.amount_text, r.amount, r.price_kind, r.confidence, JSON.stringify(r.issues), r.decision, r.target_price_id ?? null);
+const insertRow = (db: DB, batchId: number, r: CandidateRow & { target_price_id?: number | null; measurement_rules?: string | null; lot_name?: string | null }) =>
+  db.prepare(`INSERT INTO import_rows(batch_id,row_index,source_location,excerpt,raw,lot_code,lot_name,number,designation,unit,quantity_text,quantity,unit_price_text,unit_price,amount_text,amount,price_kind,measurement_rules,confidence,issues,decision,target_price_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(batchId, r.row_index, r.source_location, r.excerpt, JSON.stringify(r.raw), r.lot_code, r.lot_name ?? null, r.number, r.designation, r.unit,
+    r.quantity_text, r.quantity, r.unit_price_text, r.unit_price, r.amount_text, r.amount, r.price_kind, r.measurement_rules ?? null, r.confidence, JSON.stringify(r.issues), r.decision, r.target_price_id ?? null);
 
 export async function createBatch(ctx: Ctx, storageDir: string, versionId: number, target: Target, override?: { sheet?: string; headerRow?: number; map?: ColumnMap }) {
   const { db, pid } = ctx;
@@ -123,14 +128,17 @@ export async function createBatch(ctx: Ctx, storageDir: string, versionId: numbe
       return { id: Number(info.lastInsertRowid), clauses: clauses.length, messages: src.messages };
     })();
   }
-  const parsed = parseAll(src, override);
+  const descr = (src as any).descriptif as { rows: PriceDescriptionRow[]; messages: string[] } | undefined;
+  const useDescr = target === 'prix' && descr && !override;
+  const parsed = useDescr ? { rows: descr!.rows as (CandidateRow & Partial<PriceDescriptionRow>)[], messages: descr!.messages, maps: { mode: 'descriptif de prix (titres « PRIX n »)' } } : parseAll(src, override);
+  const parserName = useDescr ? 'word_descriptif_prix' : src.parser;
   return db.transaction(() => {
     const info = db.prepare(`INSERT INTO import_batches(project_id,doc_version_id,target,parser,column_map,messages,created_by) VALUES (?,?,?,?,?,?,?)`)
-      .run(pid, versionId, target, src.parser, JSON.stringify(parsed.maps), JSON.stringify([...src.messages, ...parsed.messages]), ctx.user.id);
+      .run(pid, versionId, target, parserName, JSON.stringify(parsed.maps), JSON.stringify([...src.messages, ...parsed.messages]), ctx.user.id);
     const bid = Number(info.lastInsertRowid);
     for (const r of parsed.rows) { annotate(db, pid, target, r, hier, v.kind); insertRow(db, bid, r); }
     refreshStats(db, bid);
-    audit(db, { projectId: pid, userId: ctx.user.id, action: 'import_preview', entityType: 'import_batches', entityId: bid, after: { rows: parsed.rows.length, parser: src.parser } });
+    audit(db, { projectId: pid, userId: ctx.user.id, action: 'import_preview', entityType: 'import_batches', entityId: bid, after: { rows: parsed.rows.length, parser: parserName } });
     return getBatch(db, pid, bid);
   })();
 }
@@ -138,7 +146,8 @@ export async function createBatch(ctx: Ctx, storageDir: string, versionId: numbe
 export async function gridPreview(ctx: Ctx, storageDir: string, versionId: number) {
   const { v, buf } = await loadSource(ctx.db, storageDir, ctx.pid, versionId);
   const src = await extract(buf, v.mime);
-  return { parser: src.parser, messages: src.messages, sheets: src.grids.map(g => ({ name: g.name, detected: detectHeader(g), rows: g.rows.slice(0, 40).map(r => r.map(c => c.text)) })) };
+  const descr = (src as any).descriptif as { rows: unknown[]; messages: string[] } | undefined;
+  return { parser: src.parser, messages: [...src.messages, ...(descr?.messages ?? [])], descriptif_count: descr?.rows.length ?? 0, sheets: src.grids.map(g => ({ name: g.name, detected: detectHeader(g), rows: g.rows.slice(0, 40).map(r => r.map(c => c.text)) })) };
 }
 
 function refreshStats(db: DB, bid: number) {
@@ -153,7 +162,7 @@ export function getBatch(db: DB, pid: number, bid: number) {
   return { ...b, stats: JSON.parse(b.stats || '{}'), messages: JSON.parse(b.messages || '[]'), column_map: JSON.parse(b.column_map || '{}'), rows };
 }
 
-const EDITABLE = ['lot_code', 'number', 'designation', 'unit', 'quantity', 'unit_price', 'amount', 'price_kind', 'decision'] as const;
+const EDITABLE = ['lot_code', 'lot_name', 'number', 'designation', 'unit', 'quantity', 'unit_price', 'amount', 'price_kind', 'measurement_rules', 'decision'] as const;
 
 export function updateRow(ctx: Ctx, bid: number, rowId: number, body: Record<string, unknown>) {
   const { db, pid } = ctx;
@@ -210,11 +219,12 @@ export function validateBatch(ctx: Ctx, bid: number) {
   const srcLabel = `${v.title} v${v.version_label}`;
   let created = 0, updated = 0;
   db.transaction(() => {
-    const lotId = (code: string | null) => {
+    const lotId = (code: string | null, name?: string | null) => {
       if (!code) return null;
       const ex = db.prepare('SELECT id FROM lots WHERE project_id=? AND code=?').get(pid, code) as any;
       if (ex) return ex.id;
-      return Number(db.prepare('INSERT INTO lots(project_id,code,name) VALUES (?,?,?)').run(pid, code, `Lot ${code} (créé à l'import — intitulé à compléter)`).lastInsertRowid);
+      return Number(db.prepare('INSERT INTO lots(project_id,code,name,sort_order) VALUES (?,?,?,?)').run(pid, code, name ? `${name} (intitulé repris de ${srcLabel})` : `Lot ${code} (créé à l'import — intitulé à compléter)`,
+        (db.prepare('SELECT count(*) n FROM lots WHERE project_id=?').get(pid) as any).n).lastInsertRowid);
     };
     const hist = db.prepare('INSERT INTO price_history(price_id,field,old_value,new_value,source,reason,changed_by) VALUES (?,?,?,?,?,?,?)');
     for (const r of accepted) {
@@ -222,7 +232,9 @@ export function validateBatch(ctx: Ctx, bid: number) {
       if (batch.target === 'prix') {
         if (r.target_price_id) {
           const ex = db.prepare('SELECT * FROM prices WHERE id=?').get(r.target_price_id) as any;
-          const upd: Record<string, unknown> = { designation: r.designation, unit: r.unit, unit_norm: normalizeUnit(r.unit), unit_price: r.unit_price, price_kind: r.price_kind };
+          const upd: Record<string, unknown> = { designation: r.designation, unit: r.unit, unit_norm: normalizeUnit(r.unit), price_kind: r.price_kind };
+          if (r.unit_price != null || batch.parser !== 'word_descriptif_prix') upd.unit_price = r.unit_price; // une pièce descriptive n'efface pas un PU connu
+          if (r.measurement_rules) upd.measurement_rules = r.measurement_rules;
           if (r.quantity != null) { upd.contract_qty = r.quantity; upd.contract_qty_source = location; }
           if (r.amount != null) upd.amount = r.amount;
           for (const [k, val] of Object.entries(upd)) if (k !== 'unit_norm' && String(ex[k] ?? '') !== String(val ?? '')) hist.run(ex.id, k, ex[k] == null ? null : String(ex[k]), val == null ? null : String(val), `import #${bid} (${srcLabel})`, r.corrected ? 'valeur corrigée en prévisualisation' : null, ctx.user.id);
@@ -231,8 +243,8 @@ export function validateBatch(ctx: Ctx, bid: number) {
           if (r.issues.some((i: Issue) => i.code === 'pu_modifie')) db.prepare('INSERT INTO issues(project_id,kind,title,detail,entity_type,entity_id,created_by) VALUES (?,?,?,?,?,?,?)').run(pid, 'decision', `PU du prix ${r.number} modifié par ${srcLabel}`, 'Vérifier la pièce justificative (avenant, nouvelle version validée). Les situations déjà approuvées conservent leur PU.', 'prices', ex.id, ctx.user.id);
           updated++;
         } else {
-          const info = db.prepare(`INSERT INTO prices(project_id,lot_id,number,designation,unit,unit_norm,price_kind,contract_qty,contract_qty_source,unit_price,amount,currency,tax_regime,origin,source_doc_version_id,source_location,source_excerpt,extraction_status,confidence,validated_by,validated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'marche',?,?,?,'valide',?,?,datetime('now'))`).run(pid, lotId(r.lot_code), r.number.trim(), r.designation, r.unit, normalizeUnit(r.unit), r.price_kind,
+          const info = db.prepare(`INSERT INTO prices(project_id,lot_id,number,designation,unit,unit_norm,price_kind,measurement_rules,contract_qty,contract_qty_source,unit_price,amount,currency,tax_regime,origin,source_doc_version_id,source_location,source_excerpt,extraction_status,confidence,validated_by,validated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'marche',?,?,?,'valide',?,?,datetime('now'))`).run(pid, lotId(r.lot_code, r.lot_name), r.number.trim(), r.designation, r.unit, normalizeUnit(r.unit), r.price_kind, r.measurement_rules ?? null,
             r.quantity, r.quantity != null ? location : null, r.unit_price, r.amount, proj.currency, proj.price_tax_regime, batch.doc_version_id, location, r.excerpt, r.confidence, ctx.user.id);
           hist.run(Number(info.lastInsertRowid), 'creation', null, JSON.stringify({ number: r.number, designation: r.designation, unit: r.unit, unit_price: r.unit_price, quantity: r.quantity }), `import #${bid} (${srcLabel})`, r.corrected ? 'valeurs corrigées en prévisualisation' : null, ctx.user.id);
           created++;

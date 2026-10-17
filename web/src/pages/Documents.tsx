@@ -136,7 +136,8 @@ function NewImport({ onClose }: { onClose: (id?: number) => void }) {
     {grid && <div style={{ marginTop: 10 }}>
       {grid.messages.map((m: string) => <div key={m} className="alert warn">{m}</div>)}
       <div className="small muted">Méthode de lecture : {grid.parser}</div>
-      {target !== 'clauses' && grid.sheets.length > 0 && <>
+      {target === 'prix' && grid.descriptif_count > 0 && <div className="alert info">Pièce descriptive détectée : {grid.descriptif_count} prix lus par leurs titres « PRIX n » (sommaire ou numérotation automatique Word), avec unité et règles de métré. Les tableaux ci-dessous ne seront pas utilisés.</div>}
+      {target !== 'clauses' && grid.sheets.length > 0 && !(target === 'prix' && grid.descriptif_count > 0) && <>
         <div className="form" style={{ marginTop: 8 }}>
           <label className="f">Feuille / tableau<select value={sheet} onChange={e => { setSheet(e.target.value); const s = grid.sheets.find((x: any) => x.name === e.target.value); setHr(s?.detected?.headerRow ?? 0); setMap(s?.detected?.map ?? {}); }}>{grid.sheets.map((s: any) => <option key={s.name}>{s.name}</option>)}</select></label>
           <label className="f">Ligne d'en-tête (1 = première)<input type="number" min={1} value={hr + 1} onChange={e => setHr(Number(e.target.value) - 1)} /></label>
@@ -149,7 +150,7 @@ function NewImport({ onClose }: { onClose: (id?: number) => void }) {
     <div className="row" style={{ marginTop: 12 }}>
       <button className="primary" disabled={!vid || busy} onClick={async () => {
         setBusy(true);
-        const r = await run(() => api.post(P('/imports'), { document_version_id: vid, target, ...(target !== 'clauses' && grid?.sheets.length ? { sheet, header_row: hr, map } : {}) }), target === 'clauses' ? 'Clauses repérées (à valider)' : 'Prévisualisation créée');
+        const r = await run(() => api.post(P('/imports'), { document_version_id: vid, target, ...(target !== 'clauses' && grid?.sheets.length && !(target === 'prix' && grid.descriptif_count > 0) ? { sheet, header_row: hr, map } : {}) }), target === 'clauses' ? 'Clauses repérées (à valider)' : 'Prévisualisation créée');
         setBusy(false); if (r) onClose(target === 'clauses' ? undefined : r.id);
       }}>{busy ? 'Analyse…' : 'Analyser'}</button>
     </div>
@@ -176,7 +177,7 @@ function ImportPreview({ id, onClose }: { id: number; onClose: () => void }) {
     </div>
     <div className="tbl-wrap" style={{ maxHeight: '60vh' }}><table><thead><tr><th>Source</th><th>Lot</th><th>N°</th><th>Désignation</th><th>U</th><th className="num">Qté</th><th className="num">PU</th><th className="num">Montant</th><th className="num">Conf.</th><th>Anomalies</th><th>Décision</th></tr></thead>
       <tbody>{rows.map((r: any) => <tr key={r.id}>
-        <td className="small muted" title={r.excerpt}>{r.source_location}</td><td>{r.lot_code ?? '—'}</td><td><code>{r.number ?? '—'}</code></td><td className="small">{r.designation}</td><td>{r.unit ?? '—'}</td>
+        <td className="small muted" title={r.excerpt}>{r.source_location}</td><td title={r.lot_name ?? ''}>{r.lot_code ?? '—'}</td><td><code>{r.number ?? '—'}</code></td><td className="small">{r.designation}{r.measurement_rules && <div className="muted" title={r.measurement_rules}>Métré : {r.measurement_rules.slice(0, 140)}{r.measurement_rules.length > 140 ? '…' : ''}</div>}</td><td>{r.unit ?? '—'}</td>
         <td className="num">{r.quantity == null ? <span className="muted">{r.quantity_text || 'vide'}</span> : fmtN(r.quantity, 3)}</td><td className="num">{r.unit_price == null ? <span className="muted">{r.unit_price_text || 'absent'}</span> : fmtM(r.unit_price)}</td><td className="num">{fmtM(r.amount)}</td>
         <td className="num">{Math.round(r.confidence * 100)} %</td>
         <td className="small">{r.issues.map((i: any, k: number) => <div key={k}><Badge kind={i.level === 'error' ? 'bad' : i.level === 'warn' ? 'warn' : 'info'}>{i.level}</Badge> {i.message}</div>)}{r.corrected ? <Badge kind="info">corrigée</Badge> : null}</td>
@@ -191,10 +192,11 @@ function ImportPreview({ id, onClose }: { id: number; onClose: () => void }) {
   </Modal>;
 }
 function RowEditor({ row, onSave }: { row: any; onSave: (v: any) => void }) {
-  const [v, setV] = useState<any>({ lot_code: row.lot_code, number: row.number, designation: row.designation, unit: row.unit, quantity: row.quantity, unit_price: row.unit_price, amount: row.amount, price_kind: row.price_kind, decision: 'accepter' });
+  const [v, setV] = useState<any>({ lot_code: row.lot_code, number: row.number, designation: row.designation, unit: row.unit, quantity: row.quantity, unit_price: row.unit_price, amount: row.amount, price_kind: row.price_kind, measurement_rules: row.measurement_rules, decision: 'accepter' });
   return <div className="form">
     {[['lot_code', 'Lot'], ['number', 'N° de prix (texte exact)'], ['unit', 'Unité'], ['quantity', 'Quantité (vide = absente)'], ['unit_price', 'Prix unitaire (vide = absent)'], ['amount', 'Montant']].map(([k, l]) => <label key={k} className="f">{l}<input value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value })} /></label>)}
     <label className="f full">Désignation exacte<textarea value={v.designation ?? ''} onChange={e => setV({ ...v, designation: e.target.value })} /></label>
+    <label className="f full">Règles de métré<textarea value={v.measurement_rules ?? ''} onChange={e => setV({ ...v, measurement_rules: e.target.value })} /></label>
     <label className="f">Nature<select value={v.price_kind} onChange={e => setV({ ...v, price_kind: e.target.value })}><option value="unitaire">Unitaire</option><option value="forfait">Forfait</option></select></label>
     <label className="f">Décision<select value={v.decision} onChange={e => setV({ ...v, decision: e.target.value })}><option value="accepter">accepter</option><option value="a_verifier">à vérifier</option><option value="ignorer">ignorer</option></select></label>
     <div className="full"><button className="primary" onClick={() => onSave(v)}>Enregistrer la correction</button></div>
