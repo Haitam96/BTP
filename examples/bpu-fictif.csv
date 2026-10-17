@@ -1,0 +1,12 @@
+﻿N° prix;Désignation;Unité;Prix unitaire
+LOT 1 GROS ŒUVRE (EXEMPLE FICTIF);;;
+001;Fouilles en pleine masse (exemple fictif);m3;45,00
+002;Béton de propreté dosé à … (exemple fictif);m3;900,00
+003;Béton armé en fondations;m3;1 500,00
+;y compris coffrage, vibration et cure selon prescriptions;;
+004;Acier HA pour béton armé (exemple fictif);kg;16,00
+LOT 2 MAÇONNERIE (EXEMPLE FICTIF);;;
+02.01a;Maçonnerie en agglos creux ép. 20 (exemple fictif);m2;160,00
+02.01b;Maçonnerie en agglos creux ép. 10 (exemple fictif);m2;
+02.02;Installation de chantier (exemple fictif);Ens;120 000,00
+Total;;;
