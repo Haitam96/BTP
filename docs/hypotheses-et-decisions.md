@@ -3,7 +3,7 @@
 Aucune pièce de marché n'a été fournie dans le dépôt. Les éléments ci-dessous sont des **paramètres modifiables** ou des **choix de conception à confirmer**. Dans l'application, chaque projet a aussi sa propre liste (*Documents et prix → Hypothèses et arbitrages*), alimentée automatiquement à la création du projet et lors des imports.
 
 ## Questions bloquantes posées (en attente de réponse)
-1. Quel est le marché concerné (nature, maître d'ouvrage, localisation) ? Des fichiers « LEAR TAC 1 » (CPS, suivi des décomptes) ont été vus dans le Google Drive de l'utilisateur ; ils **n'ont pas été importés** sans confirmation.
+1. Quel est le marché concerné (nature, maître d'ouvrage, localisation) ? À la demande de l'utilisateur, un CPS (Word) a été importé depuis son Google Drive dans un projet réel local. Ce document contient uniquement les prescriptions techniques et le mode d'évaluation des ouvrages : les clauses administratives et financières, le BPU et le DQE restent à fournir. Les points à arbitrer relevés sont enregistrés dans le projet, et non dans ce dépôt.
 2. Quels bâtiments, zones et niveaux ? Quels lots sont suivis : gros œuvre seul, ou aussi les lots architecturaux ?
 3. Date de l'OS de commencement, délai contractuel et sa base (jours calendaires ou ouvrés) ; planning contractuel disponible ?
 4. Calendrier : lundi–samedi ou lundi–vendredi, heures par jour, jours fériés, aménagements pendant le Ramadan ?

@@ -1,8 +1,8 @@
 // Import en ligne de commande d'une pièce de marché dans un projet (réel), avec prévisualisation :
 // rien n'entre au référentiel avant la validation humaine dans l'application.
 // Usage :
-//   npm run import:piece -- --projet LEAR-TAC1 --nom-projet "…" --utilisateur vous@exemple.ma \
-//     --type CPS --titre "CPS LEAR TAC 1" --version 20260706 --fichier chemin/vers/piece.docx --cibles prix,clauses [--source "texte"]
+//   npm run import:piece -- --projet CODE-PROJET --nom-projet "…" --utilisateur vous@exemple.ma \
+//     --type CPS --titre "CPS du marché" --version 20260706 --fichier chemin/vers/piece.docx --cibles prix,clauses [--source "texte"]
 import fs from 'node:fs';
 import path from 'node:path';
 import { openDb, migrate } from '../lib/db.js';
