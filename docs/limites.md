@@ -22,6 +22,7 @@ Vérifications réellement exécutées le 2026-10-17 dans l'environnement de dé
 - **Comptes** : comptes locaux ; pas de SSO ni de réinitialisation de mot de passe par courriel (l'administrateur peut redéfinir un mot de passe avec `create-admin`).
 - **Base** : SQLite convient à un serveur unique et à une équipe de chantier. Pour plusieurs sites simultanés à forte charge, une migration vers PostgreSQL est à prévoir (le SQL utilisé reste standard pour l'essentiel).
 - **Notifications** : pas d'envoi de courriels ou de SMS ; les échéances et alertes sont visibles dans l'application et dans les rapports.
+- **Windows** : `npm start` ne dépend plus d'une syntaxe propre à Linux ; les exports PDF utilisent Arial s'il est présent. Le parcours `demarrer-windows.bat` (installation, construction, reprise d'une sauvegarde, lancement) a été vérifié sous Linux, par les commandes équivalentes, sur une copie téléchargée. Le fichier `.bat` lui-même n'a pas pu être exécuté sous Windows dans l'environnement de développement.
 - Le test d'interface (`npm run test:ui`) est un script Playwright de contrôle rapide : il ne fait pas partie de `npm test` et nécessite un serveur lancé.
 
 ## Données encore à fournir pour un projet réel

@@ -6,5 +6,6 @@ storage/*
 backups/
 *.log
 pieces-reelles/
+reprise/
 haitam96/
 btp/

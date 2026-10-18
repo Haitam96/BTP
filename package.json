@@ -10,7 +10,7 @@
     "dev:api": "tsx watch server/src/index.ts",
     "dev:web": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
-    "start": "NODE_ENV=production tsx server/src/index.ts",
+    "start": "tsx server/src/index.ts",
     "migrate": "tsx server/src/cli/migrate.ts",
     "seed:demo": "tsx server/src/cli/seed-demo.ts",
     "create-admin": "tsx server/src/cli/create-admin.ts",

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import fs from 'node:fs';
+import path from 'node:path';
 import { projectCtx } from '../lib/auth.js';
 import { notFound } from '../lib/errors.js';
 import { productionTable, type QtyBasis } from '../services/production.js';
@@ -11,8 +12,10 @@ import { workforce } from '../services/analytics.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const isDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
-const FONT = ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf'].find(f => fs.existsSync(f));
-const FONT_B = ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf'].find(f => fs.existsSync(f));
+// Polices Unicode (accents, symboles) : Linux, puis Windows, puis macOS ; à défaut, Helvetica intégrée à PDFKit.
+const WIN_FONTS = path.join(process.env.WINDIR ?? 'C:\\Windows', 'Fonts');
+const FONT = ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf', path.join(WIN_FONTS, 'arial.ttf'), '/Library/Fonts/Arial.ttf'].find(f => fs.existsSync(f));
+const FONT_B = ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', path.join(WIN_FONTS, 'arialbd.ttf'), '/Library/Fonts/Arial Bold.ttf'].find(f => fs.existsSync(f));
 const fmt = (n: number | null | undefined, d = 2) => n == null ? '—' : n.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 async function sendXlsx(reply: FastifyReply, wb: ExcelJS.Workbook, name: string) {

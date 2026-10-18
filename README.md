@@ -16,6 +16,14 @@ npm run create-admin -- vous@entreprise.ma "Votre nom"   # crée l'administrateu
 npm start                     # http://127.0.0.1:3000
 ```
 
+### Sous Windows, sans ligne de commande
+1. Installer **Node.js 22** (https://nodejs.org/fr/download, installateur `.msi`). Git n'est pas nécessaire.
+2. Sur GitHub : **Code → Download ZIP**, puis clic droit sur le fichier téléchargé → **Extraire tout** (par exemple dans `Documents`).
+3. Double-cliquer sur **`demarrer-windows.bat`**. Si Windows affiche « Windows a protégé votre ordinateur », cliquer sur *Informations complémentaires → Exécuter quand même*.
+   - Au premier lancement, le script installe les composants et construit l'interface (quelques minutes).
+   - Ensuite, il reprend le dossier `reprise\` s'il existe (sauvegarde à restaurer). Sinon, il crée le compte administrateur et affiche son mot de passe.
+   - Le navigateur s'ouvre sur http://127.0.0.1:3000. Laisser la fenêtre noire ouverte pendant l'utilisation.
+
 - Développement avec rechargement : `npm run dev` (API sur :3000, interface Vite sur :5173).
 - Accès depuis les téléphones du chantier : `HOST=0.0.0.0 npm start` derrière un proxy HTTPS, avec `COOKIE_SECURE=1`.
 - Variables : `PORT` (3000), `HOST` (127.0.0.1), `DB_PATH` (`data/chantier.sqlite`), `STORAGE_DIR` (`storage/`).
