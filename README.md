@@ -33,7 +33,7 @@ Comptes de démonstration (projet fictif uniquement) : `admin@`, `conducteur@`, 
 ## Tests
 
 ```bash
-npm test          # 40 tests : domaine, import (CSV, Excel, Word tableaux et descriptifs, PDF, OCR), règles et droits, démo, scénario de bout en bout
+npm test          # 46 tests : domaine, import (CSV, Excel, Word tableaux et descriptifs, PDF, OCR), règles et droits, compléments (régularisation, pénalités, révision des prix, liens Gantt, filtres, comptes), démo, scénario de bout en bout
 npm run typecheck
 npm run test:ui   # test navigateur (Playwright) sur la démo — serveur lancé sur le port 3001
 ```
@@ -46,6 +46,8 @@ Le scénario de bout en bout (`tests/e2e.test.ts`) : importer et confirmer un pr
 2. **Documents et prix → Pièces et versions** : créer le BPU, le DQE et le CPS, puis déposer les fichiers. Chaque nouvelle version est conservée.
 3. **Imports contrôlés** : vérifier l'association des colonnes, puis corriger, accepter ou ignorer chaque ligne avant de valider. Le BPU sert à créer les prix, le DQE à compléter les quantités, le CPS à repérer les clauses.
 4. **Clauses** : valider une clause, et seulement ensuite activer le paramètre financier (TVA, retenue de garantie…). **Hiérarchie des pièces** : à saisir seulement si une clause l'établit.
+   - **Révision des prix** (*Finances → Révision des prix*) : saisir la formule du CPS (a, index et poids, mois zéro) et sa référence, puis la valider. Saisir ensuite chaque mois la valeur des index, avec la publication consultée.
+   - **Pénalités** (*Finances → Pénalités*) : enregistrer le constat ; le calcul est proposé à partir des taux validés. Seule la décision du maître d'ouvrage, avec sa référence, est déduite dans une situation.
 5. **Structure et tâches** : saisir zones, niveaux, tâches, liens tâche ↔ prix (avec les allocations) et dépendances. Puis **Préparation**, **Planning** (référence approuvée), **Journal** au quotidien.
 
 Exemples fictifs d'import : `examples/`.

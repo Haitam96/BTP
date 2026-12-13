@@ -116,6 +116,7 @@ export function ResourceTable({ resKey, filter, title, actions, onRow, columns, 
       <div className="row">
         <input placeholder="Rechercher…" value={q} onChange={e => setQ(e.target.value)} style={{ width: 160 }} aria-label="Rechercher" />
         <select value={group} onChange={e => setGroup(e.target.value)} aria-label="Regrouper par"><option value="">Sans regroupement</option>{res.fields.filter(f => ['select', 'ref', 'bool'].includes(f.type)).map(f => <option key={f.name} value={f.name}>Par {f.label.toLowerCase()}</option>)}</select>
+        {!compact && <SavedFilters view={`table:${resKey}`} current={{ q, group, cols, sort }} onApply={c => { setQ(c.q ?? ''); setGroup(c.group ?? ''); if (Array.isArray(c.cols)) setCols(c.cols); setSort(c.sort ?? null); }} />}
         <button className="small" onClick={() => setChooser(!chooser)}>Colonnes</button>
         <button className="small" onClick={exportCsv}>CSV</button>
         {canWrite && !noAdd && <button className="small" onClick={() => setBulk(true)}>Saisie en masse</button>}
@@ -199,4 +200,27 @@ export function FileList({ entityType, entityId, reloadKey }: { entityType: stri
   useEffect(() => { api.get(P(`/files?entity_type=${entityType}&entity_id=${entityId}`)).then(setFiles).catch(() => setFiles([])); }, [entityType, entityId, reloadKey]);
   if (!files.length) return <span className="muted small">Aucune pièce jointe</span>;
   return <ul className="small">{files.map(f => <li key={f.id}><a href={P(`/files/${f.id}/download`)}>{f.file_name}</a> <span className="muted">— {Math.round(f.size / 1024)} Ko, {f.uploader ?? ''} {f.taken_at ? `, prise le ${f.taken_at.slice(0, 16).replace('T', ' ')}` : ''}</span></li>)}</ul>;
+}
+
+/** Filtres enregistrés d'une vue : personnels, ou partagés avec les membres du projet. Liste chargée à la demande. */
+export function SavedFilters({ view, current, onApply }: { view: string; current: unknown; onApply: (cfg: any) => void }) {
+  const [list, setList] = useState<any[] | null>(null); const run = useRun(); const perms = usePerms();
+  const load = () => api.get<any[]>(P(`/saved_filters?view=${encodeURIComponent(view)}`)).then(setList).catch(() => setList([]));
+  const mine = (list ?? []).filter(f => f.mine);
+  return <>
+    <select aria-label="Filtres enregistrés" value="" onFocus={() => { if (!list) load(); }} onMouseDown={() => { if (!list) load(); }}
+      onChange={e => { const f = list?.find(x => String(x.id) === e.target.value); if (f) onApply(f.config); }}>
+      <option value="">Filtres enregistrés…</option>
+      {(list ?? []).map(f => <option key={f.id} value={f.id}>{f.name}{f.shared ? ' [partagé]' : ''}{f.mine ? '' : ` — ${f.owner}`}</option>)}
+    </select>
+    <button className="small" onClick={async () => {
+      const name = prompt('Nom du filtre (un nom existant est remplacé)'); if (!name) return;
+      const shared = perms.role !== 'lecteur' && confirm('Partager ce filtre avec les membres du projet ?');
+      if (await run(() => api.post(P('/saved_filters'), { view, name, config: current, shared }), 'Filtre enregistré')) load();
+    }}>Enregistrer le filtre</button>
+    {mine.length > 0 && <button className="small" onClick={async () => {
+      const name = prompt(`Nom du filtre à supprimer : ${mine.map(f => f.name).join(', ')}`); const f = mine.find(x => x.name === name);
+      if (f && await run(() => api.del(P(`/saved_filters/${f.id}`)), 'Filtre supprimé')) load();
+    }}>Supprimer un filtre</button>}
+  </>;
 }

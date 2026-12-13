@@ -6,8 +6,11 @@ import { ROLES } from '../../../shared/resources';
 
 export default function Settings({ project, reloadProject }: { project: any; reloadProject: () => void }) {
   const [tab, setTab] = useState('projet');
+  const { data: me } = useApi<any>('/api/auth/me');
   return <div><h1>Paramètres</h1>
-    <Tabs value={tab} onChange={setTab} tabs={[['projet', 'Projet'], ['calendriers', 'Calendriers'], ['membres', 'Utilisateurs et rôles'], ['audit', 'Journal d\'audit'], ['sauvegarde', 'Sauvegarde']]} />
+    <Tabs value={tab} onChange={setTab} tabs={[['projet', 'Projet'], ['calendriers', 'Calendriers'], ['membres', 'Utilisateurs et rôles'], ['compte', 'Mon compte'], ...(me?.is_superadmin ? [['plateforme', 'Comptes de la plateforme'] as [string, string]] : []), ['audit', 'Journal d\'audit'], ['sauvegarde', 'Sauvegarde']]} />
+    {tab === 'compte' && <MyAccount me={me} />}
+    {tab === 'plateforme' && me?.is_superadmin ? <PlatformUsers meId={me.id} /> : null}
     {tab === 'projet' && <ProjectForm project={project} onSaved={reloadProject} />}
     {tab === 'calendriers' && <><p className="small muted">Jours travaillés lundi → dimanche (1 = travaillé). Les jours fériés et exceptions (Ramadan, intempéries prévues…) se saisissent ci-dessous. Changer de calendrier recalcule le planning et les échéances.</p><ResourceTable resKey="calendars" /><ResourceTable resKey="calendar_exceptions" /></>}
     {tab === 'membres' && <Members />}
@@ -61,4 +64,37 @@ function Audit() {
   if (!data.length) return <Empty>Aucun événement</Empty>;
   return <div className="tbl-wrap" style={{ maxHeight: '70vh' }}><table><thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Objet</th><th>Motif</th></tr></thead>
     <tbody>{data.map(a => <tr key={a.id}><td>{a.at}</td><td>{a.user_name ?? '—'}</td><td>{a.action}</td><td>{a.entity_type ?? ''} {a.entity_id ?? ''}</td><td className="small">{a.reason ?? ''}</td></tr>)}</tbody></table></div>;
+}
+
+function MyAccount({ me }: { me: any }) {
+  const [v, setV] = useState({ current: '', next: '', confirm: '' }); const run = useRun();
+  if (!me) return <Loading />;
+  return <div className="card">
+    <p>{me.name} — {me.email}{me.is_superadmin ? ' — administrateur de la plateforme' : ''}</p>
+    <h3>Changer de mot de passe</h3>
+    <div className="form">
+      <label className="f">Mot de passe actuel<input type="password" autoComplete="current-password" value={v.current} onChange={e => setV({ ...v, current: e.target.value })} /></label>
+      <label className="f">Nouveau mot de passe (10 caractères minimum)<input type="password" autoComplete="new-password" value={v.next} onChange={e => setV({ ...v, next: e.target.value })} /></label>
+      <label className="f">Confirmation<input type="password" autoComplete="new-password" value={v.confirm} onChange={e => setV({ ...v, confirm: e.target.value })} /></label>
+    </div>
+    <button className="primary" style={{ marginTop: 8 }} disabled={!v.current || v.next.length < 10 || v.next !== v.confirm}
+      onClick={async () => { if (await run(() => api.post('/api/auth/password', { current: v.current, next: v.next }), 'Mot de passe modifié')) setV({ current: '', next: '', confirm: '' }); }}>Enregistrer</button>
+    {v.confirm && v.next !== v.confirm && <span className="small" style={{ marginLeft: 8, color: 'var(--bad)' }}>Les deux saisies diffèrent.</span>}
+  </div>;
+}
+
+function PlatformUsers({ meId }: { meId: number }) {
+  const { data, reload } = useApi<any[]>('/api/admin/users'); const run = useRun(); const [pw, setPw] = useState<{ email: string; pw: string } | null>(null);
+  if (!data) return <Loading />;
+  return <div className="card">
+    <p className="small muted">Comptes de toute la plateforme (réservé à l'administrateur de la plateforme). Désactiver un compte ferme ses sessions ; l'historique et l'audit sont conservés. Les rôles se donnent projet par projet (onglet « Utilisateurs et rôles »).</p>
+    {pw && <div className="alert warn">Mot de passe provisoire de {pw.email} : <code>{pw.pw}</code> — à transmettre par un canal sûr ; il ne sera plus affiché. L'utilisateur le change ensuite dans « Mon compte ».</div>}
+    <div className="tbl-wrap"><table><thead><tr><th>Nom</th><th>Courriel</th><th>Projets et rôles</th><th>Dernière connexion</th><th>État</th><th /></tr></thead>
+      <tbody>{data.map(u => <tr key={u.id}><td>{u.name}{u.is_superadmin ? ' (admin plateforme)' : ''}</td><td>{u.email}</td><td className="small">{u.projects ?? '—'}</td><td className="small">{u.last_login ?? '—'}</td>
+        <td>{u.active ? 'Actif' : <span className="muted">Désactivé</span>}</td>
+        <td style={{ whiteSpace: 'nowrap' }}>
+          <button className="small" onClick={async () => { if (!confirm(`Générer un mot de passe provisoire pour ${u.email} ? Ses sessions seront fermées.`)) return; const r: any = await run(() => api.post(`/api/admin/users/${u.id}`, { reset_password: true }), 'Mot de passe réinitialisé'); if (r) setPw({ email: u.email, pw: r.temporary_password }); }}>Réinitialiser le mot de passe</button>
+          {u.id !== meId && <button className={`small ${u.active ? 'danger' : ''}`} onClick={async () => { if (await run(() => api.post(`/api/admin/users/${u.id}`, { active: !u.active }), u.active ? 'Compte désactivé' : 'Compte réactivé')) reload(); }}>{u.active ? 'Désactiver' : 'Réactiver'}</button>}
+        </td></tr>)}</tbody></table></div>
+  </div>;
 }

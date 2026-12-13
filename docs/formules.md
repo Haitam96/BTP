@@ -71,8 +71,24 @@ La **première date techniquement possible** se calcule en avant depuis la date 
 - Précédent = cumul de la dernière situation approuvée. Période = cumulé − précédent. Une valeur de période négative est signalée comme correction.
 - Forfait : % cumulé des jalons acceptés × montant.
 - Exclus : travaux supplémentaires non approuvés. Une ligne sans PU n'est pas valorisée et fait l'objet d'une alerte.
-- Retenues : appliquées **seulement** si le paramètre est validé avec sa source. Retenue de garantie = % × brut de période, plafonnée si un plafond est validé. Récupération d'avance = % × brut de période. TVA ajoutée si les prix sont HT et le taux validé. Les pénalités et la révision des prix ne sont **pas** calculées automatiquement. L'ordre de calcul est affiché et reste à confirmer selon le CPS.
-- L'approbation fige la situation. Elle est refusée si le cumul recalculé diffère du brouillon (données modifiées entre-temps).
+- Une **régularisation** (quantité signée, liée à une saisie déjà attachée) entre dans le cumul comme toute quantité acceptée et attachée : une déduction donne une quantité et un montant de période négatifs, signalés comme correction.
+- **Révision des prix** (`server/src/services/complements.ts`) : seulement avec une formule **validée et sourcée**, une par lot, ou une formule générale pour les autres prix.
+  - K = a + Σ bᵢ × Iᵢ(m) / Iᵢ(m₀), avec a + Σ bᵢ = 1 (contrôlé). m₀ = mois zéro de la formule. m = mois de l'arrêté, ou le mois précédent, selon la règle choisie.
+  - K est arrondi au nombre de décimales indiqué (au plus proche), ou n'est pas arrondi si ce nombre est vide.
+  - Révision de la période = Σ (montant de période des prix de la formule) × (K − 1).
+  - Si un seul index manque, la révision n'est **pas calculée** et l'index manquant est listé : aucune valeur n'est supposée.
+- Base de la période = brut de période + révision (si calculée).
+- Retenues : appliquées **seulement** si le paramètre est validé avec sa source.
+  - Retenue de garantie = % × base de la période, plafonnée si un plafond est validé.
+  - Récupération d'avance = % × base de la période.
+  - TVA = taux × base de la période, si les prix sont HT et le taux validé.
+- **Pénalités** : seules les pénalités **décidées** (référence et date de décision), non encore déduites et datées au plus tard à l'arrêté, sont déduites du net. Elles sont rattachées à la situation lors de son approbation, ce qui empêche une seconde déduction. Un constat seul n'est jamais déduit.
+- Proposition de montant d'une pénalité, qui reste une aide et que la décision du maître d'ouvrage remplace :
+  - si une pénalité par jour est validée : jours retenus × montant par jour ;
+  - sinon : jours × ‰ validé × montant du marché révisé (marché initial + avenants approuvés ; base à confirmer selon le CPS) ;
+  - dans les deux cas, plafonnée au % validé du marché, diminué des pénalités déjà décidées.
+- Net de la période = base − retenues − pénalités décidées + TVA. Cet ordre est affiché sur la situation et reste à confirmer selon le CPS.
+- L'approbation fige la situation. Elle est refusée si le cumul ou le net recalculé diffère du brouillon (quantités, index, pénalités ou paramètres modifiés entre-temps).
 
 ## Coûts, valeur acquise
 

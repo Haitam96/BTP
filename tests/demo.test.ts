@@ -24,4 +24,17 @@ describe('jeu de démonstration séparé', () => {
     expect(sug.length).toBeGreaterThan(0);
     expect(sug.every((x: any) => ['observation', 'estimation'].includes(x.evidence_type))).toBe(true);
   });
+
+  it('l\'administrateur démo (mot de passe public) n\'accède ni aux projets réels ni aux comptes', async () => {
+    const { app, db } = await makeApp();
+    const real = Number(db.prepare(`INSERT INTO projects(code,name,is_demo) VALUES ('REEL-01','Projet réel de test',0)`).run().lastInsertRowid);
+    const pid = seedDemo(db, '2026-10-17');
+    const c = new Client(app);
+    const r = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'admin@demo.invalid', password: 'demo-chantier-2026' } });
+    c.cookie = String(r.headers['set-cookie']).split(';')[0];
+    expect((await c.get('/api/projects')).map((p: any) => p.id)).toEqual([pid]);
+    await c.get(`/api/p/${real}`, 403);
+    await c.get('/api/admin/users', 403);
+    expect((await c.get(`/api/p/${pid}`)).role).toBe('admin_projet');
+  });
 });

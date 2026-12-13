@@ -25,13 +25,19 @@ Aucune pièce de marché n'a été fournie dans le dépôt. Les éléments ci-de
 | Retenue de garantie | base = brut de la période, dans le régime des prix (HT ou TTC) ; ordre : retenues puis TVA. **À confirmer selon le CPS** | — |
 | Montant « réglé » par prix | compté seulement si la situation est entièrement réglée (pas de répartition au prorata) | — |
 | Prévu à date | réparti linéairement sur les jours ouvrés de chaque tâche | — |
+| Révision des prix : place dans le décompte | ajoutée au montant de la période **avant** retenues et TVA. **À confirmer selon le CPS** | — (choix de conception) |
+| Révision : mois des index | mois de l'arrêté de la situation, ou mois précédent, à choisir pour chaque formule | Finances → Révision des prix |
+| Révision : arrondi de K | aucun arrondi, sauf nombre de décimales saisi (arrondi au plus proche) | Finances → Révision des prix |
+| Pénalités : place dans le décompte | déduites du net, sans effet sur la TVA. **À confirmer selon le CPS** | — (choix de conception) |
+| Pénalité en ‰ : base | montant du marché révisé (marché initial + avenants approuvés). **À confirmer selon le CPS** | — (choix de conception) |
 
 ## Décisions de conception
 - **Pas de priorité arbitraire entre pièces** : sans hiérarchie validée, une contradiction ouvre un point et conserve la valeur du BPU, sans la remplacer.
 - **Pas de quantité inventée** : un BPU sans quantité donne des prix « quantité absente », et l'avancement reste non calculable jusqu'à l'import du DQE ou une saisie sourcée.
 - **Pas de durée technique universelle** : cure, séchage et délais de revue ne sont jamais préremplis. Les valeurs de démonstration sont marquées « hypothèse à confirmer ».
 - **Valeur de production ≠ coût ≠ somme exigible** : trois notions affichées séparément.
-- **Optimisation non automatique** : toute modification du planning passe par un aperçu, un motif et une décision humaine.
+- **Optimisation non automatique** : toute modification du planning passe par un aperçu, un motif et une décision humaine. Un lien tiré sur le Gantt suit la même règle.
+- **Pénalités** : le logiciel ne décide jamais. Il propose un montant à partir des taux validés ; seule la décision référencée du maître d'ouvrage est déduite.
 
 ## Jeu de démonstration
 Toutes les valeurs du projet `DEMO-FICTIF` sont inventées : prix `FICTIF-…`, entreprises « Démo… », paramètres financiers marqués « DÉMO — paramètre fictif ». Elles ne doivent jamais servir de référence.

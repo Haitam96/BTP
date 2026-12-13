@@ -24,6 +24,17 @@ const before = await p.locator('tbody tr').count();
 await p.locator('tbody input[type=checkbox]').first().check();
 await p.click('button:has-text("Accepter")'); await p.waitForTimeout(1200);
 console.log('lignes déclarées avant/après acceptation :', before, await p.locator('tbody tr').count());
+// Lien tiré à la souris sur le Gantt → choix du type → aperçu d'impact (rien n'est enregistré)
+await p.goto('http://localhost:3001/#/p/1/planning'); await p.waitForTimeout(1500);
+const dot = await p.locator('svg circle').nth(2).boundingBox(); const tgt = await p.locator('svg rect[height="12"]').nth(8).boundingBox();
+await p.mouse.move(dot.x + 4, dot.y + 4); await p.mouse.down(); await p.mouse.move(tgt.x + 20, tgt.y + 6, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500);
+if (await p.locator('text=Nouveau lien').count()) { await p.click('button:has-text("Voir l\'impact")'); await p.waitForTimeout(1200); }
+console.log('lien Gantt — aperçu impact :', await p.locator('text=Impact avant enregistrement').count());
+for (const tab of ['Pénalités', 'Révision des prix']) {
+  await p.goto('http://localhost:3001/#/p/1/finances'); await p.waitForTimeout(800);
+  await p.click(`button[role=tab]:has-text("${tab}")`); await p.waitForTimeout(800);
+  console.log(`onglet ${tab} — lignes :`, await p.locator('tbody tr').count());
+}
 const m = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
 const mp = await m.newPage(); mp.on('pageerror', e => errs.push('MOBILE ' + e.message));
 await mp.goto('http://localhost:3001/');

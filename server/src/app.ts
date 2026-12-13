@@ -14,6 +14,7 @@ import crudRoutes from './routes/crud.js';
 import workflowRoutes from './routes/workflows.js';
 import analyticsRoutes from './routes/analytics.js';
 import exportRoutes from './routes/exports.js';
+import complementRoutes from './routes/complements.js';
 
 export interface AppOptions { dbPath: string; storageDir: string; logger?: boolean; serveWeb?: boolean }
 
@@ -55,6 +56,7 @@ export async function buildApp(opts: AppOptions) {
   await app.register(workflowRoutes);
   await app.register(analyticsRoutes);
   await app.register(exportRoutes);
+  await app.register(complementRoutes);
   app.get('/api/health', async () => ({ ok: true }));
 
   const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { api, P } from '../api';
-import { usePerms, ResourceTable, useOptions } from '../resource';
+import { usePerms, ResourceTable, useOptions, SavedFilters } from '../resource';
 import { Tabs, Badge, useApi, Loading, fmtN, fmtM, fmtPct, today, useRun, usePersisted, Empty } from '../ui';
 import { ChartView } from '../Chart';
 
@@ -57,6 +57,7 @@ function Table({ project }: { project: any }) {
       <label className="f">Zone<select value={loc} onChange={e => setLoc(e.target.value)}><option value="">Toutes</option>{locs.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}</select></label>
       <label className="f">Vue<select value={view} onChange={e => setView(e.target.value)}><option value="synthese">Synthétique</option><option value="production">Production</option><option value="preparation">Préparation</option><option value="planning">Planning</option><option value="finance">Finance</option><option value="perso">Personnalisée</option></select></label>
       <label className="f">Regrouper<select value={group} onChange={e => setGroup(e.target.value)}><option value="">—</option><option value="lot">Par lot</option><option value="unit_norm">Par unité</option></select></label>
+      <SavedFilters view="production" current={{ basis, lot, loc, view, custom, group }} onApply={c => { if (c.basis) setBasis(c.basis); setLot(c.lot ?? ''); setLoc(c.loc ?? ''); if (c.view) setView(c.view); setCustom(c.custom ?? null); setGroup(c.group ?? ''); }} />
       <button onClick={() => setChooser(!chooser)}>Colonnes…</button>
       <a className="btn" href={P(`/exports/production.xlsx?date=${date}&basis=${basis}`)}>Export Excel</a>
     </div>
@@ -92,6 +93,12 @@ function Entries() {
     if (r) { alert(`${r.done.length} traitée(s)${r.rejected.length ? `, ${r.rejected.length} refusée(s) : ${r.rejected.map((x: any) => `#${x.id} ${x.why}`).join(', ')}` : ''}`); setIds([]); setK(k + 1); }
   };
   const prices = useOptions('prices');
+  const regularize = async (q: any) => {
+    const delta = prompt(`Régularisation de la saisie #${q.id} (${q.quantity} ${q.unit ?? ''}, attachée) : écart à appliquer, négatif pour déduire`); if (!delta) return;
+    const reason = prompt('Motif (métré contradictoire revu, erreur de saisie…)'); if (!reason) return;
+    const r: any = await run(() => api.post(P(`/quantities/${q.id}/regularize`), { delta: Number(delta.replace(',', '.')), reason, date: today() }), 'Régularisation déclarée');
+    if (r) { alert(`${r.note} Quantité de la saisie après régularisation : ${r.remaining_after}.`); setK(k + 1); }
+  };
   return <div className="card">
     <div className="row" style={{ marginBottom: 8 }}>
       <select value={status} onChange={e => { setStatus(e.target.value); setIds([]); }}><option value="declaree">Déclarées</option><option value="controlee">Contrôlées</option><option value="acceptee">Acceptées</option><option value="refusee">Refusées</option></select>
@@ -100,9 +107,10 @@ function Entries() {
       {perms.actions.control_quantity && <button className="danger" disabled={!ids.length} onClick={() => act('refuser')}>Refuser</button>}
       <span className="muted small">{ids.length} sélectionnée(s). Accepter enregistre la décision de l'intervenant habilité, avec sa référence.</span>
     </div>
-    {!data ? <Loading /> : !data.length ? <Empty>Aucune saisie avec ce statut.</Empty> : <div className="tbl-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Tout sélectionner" checked={ids.length === data.length} onChange={e => setIds(e.target.checked ? data.map(d => d.id) : [])} /></th><th>Date</th><th>Prix</th><th className="num">Quantité</th><th>Reprise</th><th>Attachée</th><th>Référence / motif</th></tr></thead>
+    {!data ? <Loading /> : !data.length ? <Empty>Aucune saisie avec ce statut.</Empty> : <div className="tbl-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Tout sélectionner" checked={ids.length === data.length} onChange={e => setIds(e.target.checked ? data.map(d => d.id) : [])} /></th><th>Date</th><th>Prix</th><th className="num">Quantité</th><th>Reprise</th><th>Attachée</th><th>Référence / motif</th><th /></tr></thead>
       <tbody>{data.map(q => <tr key={q.id}><td><input type="checkbox" checked={ids.includes(q.id)} onChange={e => setIds(e.target.checked ? [...ids, q.id] : ids.filter(x => x !== q.id))} aria-label={`Sélectionner ${q.id}`} /></td>
-        <td>{q.date}</td><td>{prices.find(p => p.id === q.price_id)?.label ?? q.price_id}</td><td className="num">{fmtN(q.quantity, 3)} {q.unit}</td><td>{q.is_rework ? <Badge kind="warn">reprise</Badge> : ''}</td><td>{q.attachment_id ? `#${q.attachment_id}` : '—'}</td><td className="small">{q.acceptance_reference ?? q.refusal_reason ?? ''}</td></tr>)}</tbody></table></div>}
+        <td>{q.date}</td><td>{prices.find(p => p.id === q.price_id)?.label ?? q.price_id}</td><td className="num">{fmtN(q.quantity, 3)} {q.unit}</td><td>{q.is_rework ? <Badge kind="warn">reprise</Badge> : ''}</td><td>{q.attachment_id ? `#${q.attachment_id}` : '—'}</td><td className="small">{q.corrects_entry_id ? <Badge kind="info">régularise #{q.corrects_entry_id}</Badge> : null} {q.acceptance_reference ?? q.refusal_reason ?? ''}</td>
+        <td>{q.attachment_id && perms.actions.accept_quantity ? <button className="small" onClick={() => regularize(q)}>Régulariser</button> : null}</td></tr>)}</tbody></table></div>}
   </div>;
 }
 

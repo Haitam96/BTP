@@ -39,6 +39,10 @@ Toutes ces règles sont contrôlées **côté serveur**. L'interface ne fait que
 - Un ouvrier n'est pointé qu'une fois par jour. Ses heures se répartissent par allocation, et les allocations ne peuvent dépasser les heures productives pointées [rules.test].
 - Les heures pointées mais non allouées sont signalées comme incohérence.
 - Statuts des quantités : déclarée → contrôlée → acceptée / refusée. L'acceptation exige une référence (attachement, visa, PV). Une quantité acceptée ou attachée est verrouillée ; une correction se fait par refus tracé et nouvelle saisie.
+- Quantité déjà attachée dans un attachement validé : elle n'est jamais modifiée.
+  - La correction est une **régularisation** : une nouvelle saisie signée (± écart), liée à la saisie corrigée, avec un motif.
+  - Elle est datée après l'arrêté de l'attachement et suit le circuit contrôle → acceptation. Elle entre ensuite dans l'attachement suivant.
+  - Les régularisations ne peuvent pas déduire plus que la quantité de la saisie corrigée. Une saisie ordinaire reste strictement positive [complements.test].
 - Une **reprise** n'est jamais rémunérable [rules.test]. Un prix forfaitaire n'accepte pas de saisie de quantité : seuls les jalons comptent [rules.test].
 - Un journal validé est verrouillé. Sa réouverture est réservée aux rôles habilités et exige un motif.
 - Les photos et heures ne valent pas réception des travaux (mention portée sur les écrans et les rapports).
@@ -48,11 +52,20 @@ Toutes ces règles sont contrôlées **côté serveur**. L'interface ne fait que
 - Situation : brouillon → soumise → approuvée (rôle finance ou administrateur). L'approbation fige la situation. Une nouvelle génération pour le même numéro crée une nouvelle version et annule le brouillon précédent. Une situation approuvée ne s'annule pas : la correction passe par la suivante.
 - **Pas de refacturation** : la situation suivante ne reprend que la différence avec le dernier cumul approuvé [e2e.test].
 - Marché initial, avenants approuvés, demandes en attente et travaux supplémentaires non approuvés sont présentés séparément.
+- **Pénalités** : constatée → décidée → (déduite) ; annulation motivée possible tant qu'elle n'est pas déduite dans une situation approuvée.
+  - La décision exige la référence, la date et le montant arrêté. Un écart avec le calcul proposé est tracé : la décision fait foi.
+  - Une pénalité décidée ou annulée n'est plus modifiable. Le calcul et la décision sont réservés aux rôles administrateur du projet et finance [complements.test].
+- **Révision des prix** : une formule ne s'applique qu'une fois validée avec sa source, et une seule formule validée est permise par lot. Toute modification de la formule la remet « à valider ».
+  - Un index se saisit avec sa source, pour un mois donné. Le modifier impose de régénérer les brouillons ; les situations approuvées restent figées [complements.test].
 
 ## Aide à la décision
 - Chaque proposition indique si elle repose sur une **observation** mesurée ou une **estimation**.
 - Un scénario est évalué par recalcul complet du réseau. Accélérer une tâche hors chemin critique n'améliore pas la date de fin, ce qui est signalé. La comparaison de plusieurs scénarios recalcule leur combinaison (les gains ne s'additionnent pas).
 - Aucune économie par suppression de contrôles ou réduction d'exigences. L'application d'un scénario est une décision humaine, motivée, qui ne modifie que le planning courant.
+
+## Planning depuis le Gantt
+- Un lien tiré à la souris est une **proposition** : il est affiché en pointillés et son impact est calculé, puis il n'est enregistré qu'avec la révision motivée.
+- Le type de lien est contrôlé (FD, DD, FF, DF), ainsi que le décalage (entier). Sont refusés : un doublon, un cycle, un lien vers soi-même ou entre une tâche récapitulative et l'une de ses sous-tâches [complements.test].
 
 ## Sécurité et droits
 - Sessions en cookie `httpOnly` ; mots de passe hachés avec scrypt.
@@ -60,3 +73,8 @@ Toutes ces règles sont contrôlées **côté serveur**. L'interface ne fait que
 - Les droits sont vérifiés pour **chaque** requête : appartenance au projet, rôle d'écriture par ressource, action de workflow. Les références d'un autre projet sont refusées. Un utilisateur non membre reçoit une erreur 403 et ne voit pas le projet [rules.test].
 - Fichiers : extension sur liste blanche et signature binaire vérifiée. Les `.xlsx` et `.docx` contenant des macros sont refusés, comme les exécutables. Le stockage se fait sous l'empreinte SHA-256, sans droit d'exécution. Le téléchargement se fait en pièce jointe avec `nosniff` [import.test].
 - Journal d'audit de toutes les écritures (avant / après, auteur, motif).
+- Les comptes de démonstration (`@demo.invalid`, mot de passe public) ne sont **jamais** administrateurs de la plateforme. L'administrateur démo n'administre que le projet de démonstration et ne voit aucun projet réel [demo.test].
+- Administration des comptes (administrateur de la plateforme uniquement) :
+  - désactiver ou réactiver un compte, ce qui ferme ses sessions ;
+  - générer un mot de passe provisoire, affiché une seule fois ; les sessions de l'utilisateur sont alors fermées.
+- Filtres enregistrés : personnels ou partagés avec les membres du projet. Un lecteur ne partage pas ; seul l'auteur, ou l'administrateur du projet, supprime un filtre [complements.test].

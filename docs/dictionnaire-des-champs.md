@@ -38,6 +38,7 @@ Convention : un champ vide signifie « non renseigné » et n'est jamais assimil
 | `approve_po` | admin_projet, conducteur, acheteur |
 | `apply_scenario` | admin_projet, conducteur |
 | `manage_members` | admin_projet |
+| `decide_penalty` | admin_projet, finance |
 
 ## Calendriers — table `calendars`
 
@@ -221,7 +222,7 @@ Convention : un champ vide signifie « non renseigné » et n'est jamais assimil
 
 | Champ | Libellé | Type | Obligatoire | Remarques |
 |---|---|---|---|---|
-| `key` | Paramètre | liste | oui | `tva_pct` TVA (%) ; `retenue_garantie_pct` Retenue de garantie (%) ; `retenue_garantie_plafond_pct` Plafond retenue de garantie (% du marché) ; `avance_pct` Avance (% du marché) ; `avance_recuperation_pct` Récupération avance (% par situation) ; `penalite_par_jour` Pénalité par jour de retard (montant) ; `penalite_plafond_pct` Plafond pénalités (% du marché) ; `delai_paiement_jours` Délai de paiement (jours) |
+| `key` | Paramètre | liste | oui | `tva_pct` TVA (%) ; `retenue_garantie_pct` Retenue de garantie (%) ; `retenue_garantie_plafond_pct` Plafond retenue de garantie (% du marché) ; `avance_pct` Avance (% du marché) ; `avance_recuperation_pct` Récupération avance (% par situation) ; `penalite_par_jour` Pénalité par jour de retard (montant) ; `penalite_pour_mille_par_jour` Pénalité par jour de retard (‰ du montant du marché) ; `penalite_plafond_pct` Plafond pénalités (% du marché) ; `delai_paiement_jours` Délai de paiement (jours) |
 | `value` | Valeur | nombre | oui |  |
 | `clause_id` | Clause source | référence |  | → clauses |
 | `source_reference` | Référence source | texte |  |  |
@@ -492,6 +493,7 @@ Convention : un champ vide signifie « non renseigné » et n'est jamais assimil
 | `acceptance_reference` | Référence d'acceptation | texte |  | workflow |
 | `refusal_reason` | Motif de refus | texte |  | workflow |
 | `notes` | Observations | texte |  |  |
+| `corrects_entry_id` | Régularise la saisie | référence |  | workflow — → quantity_entries — Régularisation (±) d'une quantité déjà attachée |
 
 ## Matériel du jour — table `report_equipment`
 
@@ -746,6 +748,56 @@ Convention : un champ vide signifie « non renseigné » et n'est jamais assimil
 | `gross_cumulative` | Montant cumulé brut | montant |  | workflow |
 | `gross_period` | Montant de la période | montant |  | workflow |
 | `net_period` | Net de la période | montant |  | workflow |
+
+## Pénalités — table `penalties`
+
+Écriture : admin_projet, conducteur, finance — suppression interdite (historique conservé)
+
+| Champ | Libellé | Type | Obligatoire | Remarques |
+|---|---|---|---|---|
+| `reference` | Référence du constat | texte | oui | Constat de retard, mise en demeure, courrier du maître d'ouvrage… |
+| `kind` | Nature | liste |  | `retard` Retard ; `autre` Autre manquement |
+| `label` | Objet | texte |  |  |
+| `late_from` | Retard du | date AAAA-MM-JJ |  |  |
+| `late_to` | au | date AAAA-MM-JJ |  |  |
+| `days_late` | Jours de retard retenus | entier |  |  |
+| `computed_amount` | Montant calculé (proposition) | montant |  | workflow |
+| `calc_detail` | Détail du calcul | texte long |  | workflow |
+| `amount` | Montant décidé | montant |  | workflow |
+| `status` | Statut | liste |  | workflow — `constatee` Constatée (non déduite) ; `decidee` Décidée (déductible) ; `annulee` Annulée |
+| `decision_reference` | Référence de la décision | texte |  | workflow |
+| `decision_date` | Date de la décision | date AAAA-MM-JJ |  | workflow |
+| `situation_id` | Déduite dans la situation | référence |  | workflow — → situations |
+| `notes` | Notes | texte long |  |  |
+
+## Formules de révision des prix — table `revision_formulas`
+
+Écriture : admin_projet, conducteur, finance
+
+| Champ | Libellé | Type | Obligatoire | Remarques |
+|---|---|---|---|---|
+| `label` | Intitulé | texte | oui |  |
+| `lot_id` | Lot concerné (vide = tous les autres prix) | référence |  | → lots |
+| `fixed_part` | Partie fixe a | nombre | oui |  |
+| `terms` | Termes (JSON) | texte long | oui | [{"index":"CODE1","weight":0.35},{"index":"CODE2","weight":0.5}] — a + Σ poids = 1 |
+| `base_month` | Mois zéro (AAAA-MM) | texte | oui |  |
+| `month_rule` | Mois des indices | liste |  | `mois_arrete` Indices du mois de l'arrêté de la situation ; `mois_precedent` Indices du mois précédant l'arrêté |
+| `k_decimals` | Arrondi de K (décimales, vide = aucun) | entier |  |  |
+| `clause_id` | Clause source | référence |  | → clauses |
+| `source_reference` | Référence source | texte |  |  |
+| `status` | Statut | liste |  | workflow — `a_valider` À valider ; `valide` Validée ; `rejete` Rejetée |
+| `notes` | Notes | texte long |  |  |
+
+## Valeurs des index — table `revision_indices`
+
+Écriture : admin_projet, conducteur, finance
+
+| Champ | Libellé | Type | Obligatoire | Remarques |
+|---|---|---|---|---|
+| `code` | Code de l'index | texte | oui |  |
+| `month` | Mois (AAAA-MM) | texte | oui |  |
+| `value` | Valeur | nombre | oui |  |
+| `source` | Source (publication) | texte | oui |  |
 
 ## Règlements — table `payments`
 

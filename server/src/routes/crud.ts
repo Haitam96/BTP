@@ -5,6 +5,7 @@ import { audit } from '../lib/audit.js';
 import { bad, conflict, forbidden, notFound } from '../lib/errors.js';
 import { normalizeUnit, unitsCompatible } from '../domain/units.js';
 import { findCycle } from '../domain/schedule.js';
+import { checkFormula, remainingAfterRegularizations } from '../services/complements.js';
 
 const LABEL_SQL: Record<string, string> = {
   prices: "t.number || ' — ' || substr(t.designation,1,70)",
@@ -104,7 +105,12 @@ function businessRules(ctx: Ctx, res: Resource, data: Record<string, unknown>, o
     if (merged.unit && price.unit_norm && !unitsCompatible(merged.unit, price.unit_norm))
       throw bad(`Unité incompatible : saisie « ${merged.unit} », prix ${price.number} en « ${price.unit} »`);
     if (!merged.unit) data.unit = price.unit;
-    if (merged.quantity <= 0) throw bad('La quantité doit être positive (une correction se fait par refus ou nouvelle saisie tracée).');
+    if (merged.corrects_entry_id) {
+      const q = Number(merged.quantity);
+      if (!Number.isFinite(q) || q === 0) throw bad('Régularisation : quantité non nulle attendue (négative pour une déduction).');
+      const rest = remainingAfterRegularizations(db, merged.corrects_entry_id, old?.id);
+      if (rest + q < -1e-9) throw bad(`Régularisation refusée : elle déduirait plus que la quantité de la saisie corrigée (reste ${rest}).`);
+    } else if (merged.quantity <= 0) throw bad('La quantité doit être positive (une correction se fait par refus ou nouvelle saisie tracée).');
     if (price.origin === 'supplementaire_non_approuve') warnings.push(`Prix ${price.number} : travaux supplémentaires non approuvés — non facturables tant que non validés.`);
     if (merged.task_id) {
       const link = db.prepare('SELECT 1 FROM task_prices WHERE task_id=? AND price_id=?').get(merged.task_id, merged.price_id);
@@ -178,6 +184,21 @@ function businessRules(ctx: Ctx, res: Resource, data: Record<string, unknown>, o
   if (res.key === 'finance_params' && old && data.value !== undefined && data.value !== old.value) {
     data.status = 'a_valider'; data.validated_by = null; data.validated_at = null;
   }
+  if (res.key === 'revision_formulas') {
+    const { errors } = checkFormula(merged);
+    if (errors.length) throw bad(`Formule de révision : ${errors.join(' ; ')}`);
+    if (old && ['lot_id', 'fixed_part', 'terms', 'base_month', 'month_rule', 'k_decimals'].some(k => data[k] !== undefined && data[k] !== old[k])) {
+      data.status = 'a_valider'; data.validated_by = null; data.validated_at = null;
+      if (old.status === 'valide') warnings.push('Formule modifiée : elle est remise « à valider » et ne s\'applique plus jusqu\'à sa validation.');
+    }
+  }
+  if (res.key === 'revision_indices') {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(merged.month ?? ''))) throw bad('Mois au format AAAA-MM');
+    if (!(Number(merged.value) > 0)) throw bad('Valeur d\'index positive attendue');
+    if (!String(merged.source ?? '').trim()) throw bad('Source obligatoire (publication officielle consultée)');
+    if (old) warnings.push('Index modifié : les situations en brouillon doivent être régénérées ; les situations approuvées restent figées.');
+  }
+  if (res.key === 'penalties' && old && old.status !== 'constatee') throw conflict('Pénalité décidée ou annulée : modification impossible (annulez-la ou saisissez une nouvelle pénalité).');
   if (res.key === 'stock_moves' && Number(merged.quantity) <= 0) throw bad('La quantité d\'un mouvement est positive ; le type indique le sens.');
   if (res.key === 'deliveries' && merged.qty_conform != null && merged.qty_conform + (merged.qty_rejected ?? 0) > merged.qty_delivered + 1e-9)
     throw bad('Conforme + refusé ne peut pas dépasser la quantité livrée.');
@@ -253,6 +274,7 @@ export default async function crudRoutes(app: FastifyInstance) {
       if (res.key === 'quantity_entries') data.declared_by = ctx.user.id;
       if (res.key === 'daily_reports') data.author_id = ctx.user.id;
       if (res.key === 'purchase_requests') data.requested_by = ctx.user.id;
+      if (res.key === 'penalties') { data.created_by = ctx.user.id; data.status = 'constatee'; }
       const cols = Object.keys(data);
       const info = ctx.db.prepare(`INSERT INTO ${res.table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`).run(...cols.map(c => data[c] as any));
       const row = ctx.db.prepare(`SELECT * FROM ${res.table} WHERE id=?`).get(info.lastInsertRowid);

@@ -23,7 +23,8 @@ export function seedDemo(db: DB, todayIso = new Date().toISOString().slice(0, 10
       users[email] = ex?.id ?? Number(db.prepare('INSERT INTO users(email,name,password_hash,is_superadmin) VALUES (?,?,?,?)').run(email, name, hashPassword(DEMO_PASSWORD), sa).lastInsertRowid);
       return users[email];
     };
-    const admin = mk('admin@demo.invalid', 'Admin Démo', 1);
+    const admin = mk('admin@demo.invalid', 'Admin Démo', 0); // administrateur du seul projet de démonstration, jamais de la plateforme
+    db.prepare("UPDATE users SET is_superadmin=0 WHERE email LIKE '%@demo.invalid'").run();
     const roles: [string, string, string][] = [['conducteur@demo.invalid', 'Conducteur Démo', 'conducteur'], ['chef@demo.invalid', 'Chef de chantier Démo', 'chef_chantier'], ['metreur@demo.invalid', 'Métreur Démo', 'metreur'],
       ['qualite@demo.invalid', 'Qualité Démo', 'qualite'], ['achats@demo.invalid', 'Acheteur Démo', 'acheteur'], ['finance@demo.invalid', 'Finance Démo', 'finance'], ['lecteur@demo.invalid', 'Lecteur Démo', 'lecteur']];
     const pid = Number(db.prepare(`INSERT INTO projects(code,name,is_demo,nature,location,client,contract_reference,currency,price_tax_regime,start_date,contract_duration_days,contract_duration_basis,prep_day_basis,notes)
@@ -206,6 +207,10 @@ export function seedDemo(db: DB, todayIso = new Date().toISOString().slice(0, 10
     // Finances : paramètres FICTIFS, explicitement marqués comme tels
     ins('finance_params', { project_id: pid, key: 'retenue_garantie_pct', value: 7, source_reference: 'DÉMO — paramètre fictif, ne provient d\'aucun CPS', status: 'valide', validated_by: admin, validated_at: d(0) });
     ins('finance_params', { project_id: pid, key: 'tva_pct', value: 20, source_reference: 'DÉMO — paramètre fictif, ne provient d\'aucun CPS', status: 'valide', validated_by: admin, validated_at: d(0) });
+    // Révision et pénalités : exemples FICTIFS, non validés, donc sans effet sur les situations de la démo
+    ins('revision_formulas', { project_id: pid, label: 'DÉMO — formule fictive (à ne pas réutiliser)', fixed_part: 0.15, terms: JSON.stringify([{ index: 'IDX-FICTIF-A', weight: 0.5 }, { index: 'IDX-FICTIF-B', weight: 0.35 }]), base_month: d(60).slice(0, 7), month_rule: 'mois_arrete', source_reference: 'DÉMO — formule fictive, ne provient d\'aucun CPS', status: 'a_valider' });
+    for (const [code, v0] of [['IDX-FICTIF-A', 100], ['IDX-FICTIF-B', 250]] as const) ins('revision_indices', { project_id: pid, code, month: d(60).slice(0, 7), value: v0, source: 'DÉMO — valeur inventée' });
+    ins('penalties', { project_id: pid, reference: 'DÉMO — constat de retard fictif n°1', kind: 'retard', label: 'Retard fictif sur jalon de démonstration', days_late: 3, status: 'constatee', notes: 'Exemple fictif : un constat n\'est jamais déduit sans décision.', created_by: admin });
     ins('cost_budget', { project_id: pid, price_id: pr.terr, lot_id: L.GO, category: 'materiel', amount: 30000, basis: 'Budget fictif' });
     ins('cost_budget', { project_id: pid, price_id: pr.fond, lot_id: L.GO, category: 'materiaux', amount: 200000, basis: 'Budget fictif' });
     ins('cost_budget', { project_id: pid, price_id: pr.acier, lot_id: L.GO, category: 'materiaux', amount: 230000, basis: 'Budget fictif' });

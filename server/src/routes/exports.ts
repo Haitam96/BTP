@@ -129,13 +129,15 @@ export default async function exportRoutes(app: FastifyInstance) {
     const lines = db.prepare('SELECT * FROM situation_lines WHERE situation_id=? ORDER BY id').all(s.id) as any[];
     const ded = JSON.parse(s.deductions || '[]'); const snap = JSON.parse(s.params_snapshot || '{}');
     const status = s.status === 'approuvee' ? 'APPROUVÉE' : s.status.toUpperCase() + ' — document de travail';
+    const revLines: string[] = (snap.revision?.items ?? []).map((r: any) => r.amount == null ? `Révision — ${r.label} : non calculée (index manquant)` : `+ Révision — ${r.label} : ${fmt(r.amount)} (base ${fmt(r.base)} × (K − 1), K = ${r.k}, mois ${r.month} ; source : ${r.source ?? '—'})`);
+    if (snap.revision?.total != null) revLines.push(`Montant révisé de la période : ${fmt(snap.base_period)}`);
     if (ext === 'xlsx') {
       const wb = new ExcelJS.Workbook();
       sheet(wb, `Situation ${s.number}`, [{ header: 'N° prix', key: 'price_number' }, { header: 'Désignation', key: 'designation', width: 50 }, { header: 'Unité', key: 'unit' }, { header: 'PU', key: 'unit_price', numFmt: '#,##0.00' },
         { header: 'Qté cumulée', key: 'cumulative_qty', numFmt: '#,##0.00' }, { header: 'Qté précédente', key: 'previous_qty', numFmt: '#,##0.00' }, { header: 'Qté période', key: 'period_qty', numFmt: '#,##0.00' }, { header: '% forfait', key: 'cumulative_pct' },
         { header: 'Montant cumulé', key: 'amount_cumulative', numFmt: '#,##0.00' }, { header: 'Montant précédent', key: 'amount_previous', numFmt: '#,##0.00' }, { header: 'Montant période', key: 'amount_period', numFmt: '#,##0.00' }],
         lines, [`${p.name}${tag(p)}`, `Situation n°${s.number} v${s.version} arrêtée au ${s.period_end} — ${status}`, `Brut cumulé ${fmt(s.gross_cumulative)} ; période ${fmt(s.gross_period)} ; net période ${fmt(s.net_period)} ${p.currency}`,
-          ...ded.map((d: any) => `${d.label} : ${fmt(d.amount)} (base : ${d.base}; source : ${d.source ?? '—'})`), ...(snap.not_calculated ?? []).map((x: string) => `Non calculé : ${x}`)]);
+          ...revLines, ...ded.map((d: any) => `${d.label} : ${fmt(d.amount)} (base : ${d.base}; source : ${d.source ?? '—'})`), ...(snap.not_calculated ?? []).map((x: string) => `Non calculé : ${x}`)]);
       return sendXlsx(reply, wb, `situation_${s.number}_v${s.version}.xlsx`);
     }
     const pdf = new Pdf(`Situation de travaux n°${s.number} (v${s.version})${p.is_demo ? ' — DÉMONSTRATION' : ''}`, `${p.name} — arrêtée au ${s.period_end} — ${status}`);
@@ -143,6 +145,7 @@ export default async function exportRoutes(app: FastifyInstance) {
       lines.map(l => ({ ...l, pu: fmt(l.unit_price), cq: l.cumulative_pct != null ? `${l.cumulative_pct} %` : fmt(l.cumulative_qty), pq: fmt(l.previous_qty), ac: fmt(l.amount_cumulative), ap: fmt(l.amount_period) })));
     pdf.h('Récapitulatif');
     pdf.p(`Montant brut cumulé : ${fmt(s.gross_cumulative)} ${p.currency}\nMontant brut précédent : ${fmt(s.gross_previous)}\nMontant brut de la période : ${fmt(s.gross_period)}`);
+    for (const l of revLines) pdf.p(l);
     for (const d of ded) pdf.p(`− ${d.label} : ${fmt(d.amount)} (base : ${d.base} ; source : ${d.source ?? '—'})`);
     if (snap.tva) pdf.p(`+ ${snap.tva.label} : ${fmt(snap.tva.amount)} (source : ${snap.tva.source ?? '—'})`);
     pdf.p(`Net de la période : ${fmt(s.net_period)} ${p.currency}`);

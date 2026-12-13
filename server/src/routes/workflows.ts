@@ -32,6 +32,12 @@ function applyModifications(ctx: Ctx, mods: Modification[]) {
     }
     if (m.add_dependency) {
       const a = m.add_dependency; own(ctx, 'tasks', a.pred_id); own(ctx, 'tasks', a.succ_id);
+      if (!['FD', 'DD', 'FF', 'DF'].includes(a.type)) throw bad('Type de lien invalide (FD, DD, FF ou DF)');
+      if (a.pred_id === a.succ_id) throw bad('Une tâche ne peut pas dépendre d\'elle-même.');
+      if (!Number.isInteger(a.lag_days)) throw bad('Décalage : nombre entier de jours ouvrés');
+      if (db.prepare('SELECT 1 FROM dependencies WHERE pred_id=? AND succ_id=?').get(a.pred_id, a.succ_id)) throw conflict('Ce lien existe déjà : modifiez-le dans Structure → Dépendances.');
+      const ancestor = (x: number, y: number) => { let cur = (db.prepare('SELECT parent_id FROM tasks WHERE id=?').get(y) as any)?.parent_id; while (cur) { if (cur === x) return true; cur = (db.prepare('SELECT parent_id FROM tasks WHERE id=?').get(cur) as any)?.parent_id; } return false; };
+      if (ancestor(a.pred_id, a.succ_id) || ancestor(a.succ_id, a.pred_id)) throw bad('Lien impossible entre une tâche récapitulative et l\'une de ses sous-tâches.');
       db.prepare('INSERT INTO dependencies(project_id,pred_id,succ_id,type,lag_days,justification) VALUES (?,?,?,?,?,?)').run(ctx.pid, a.pred_id, a.succ_id, a.type, a.lag_days, 'ajout par révision / scénario');
     }
   }

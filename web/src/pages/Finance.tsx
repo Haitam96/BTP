@@ -8,7 +8,7 @@ import { OPTIONS } from '../../../shared/resources';
 export default function Finance({ project }: { project: any }) {
   const [tab, setTab] = useState('synthese');
   return <div><h1>Finances, attachements et changements</h1>
-    <Tabs value={tab} onChange={setTab} tabs={[['synthese', 'Synthèse'], ['attachements', 'Attachements'], ['situations', 'Situations'], ['paiements', 'Règlements'], ['changes', 'Avenants et modifications'], ['couts', 'Budget et coûts'], ['params', 'Paramètres financiers']]} />
+    <Tabs value={tab} onChange={setTab} tabs={[['synthese', 'Synthèse'], ['attachements', 'Attachements'], ['situations', 'Situations'], ['paiements', 'Règlements'], ['changes', 'Avenants et modifications'], ['penalites', 'Pénalités'], ['revision', 'Révision des prix'], ['couts', 'Budget et coûts'], ['params', 'Paramètres financiers']]} />
     {tab === 'synthese' && <Overview project={project} />}
     {tab === 'attachements' && <Attachments />}
     {tab === 'situations' && <Situations project={project} />}
@@ -16,6 +16,8 @@ export default function Finance({ project }: { project: any }) {
     {tab === 'changes' && <Changes />}
     {tab === 'couts' && <><ResourceTable resKey="cost_budget" /><ResourceTable resKey="cost_actuals" /><ResourceTable resKey="cost_forecasts" /></>}
     {tab === 'params' && <Params />}
+    {tab === 'penalites' && <Penalties project={project} />}
+    {tab === 'revision' && <Revision />}
   </div>;
 }
 
@@ -100,6 +102,8 @@ function SituationView({ s, currency }: { s: any; currency: string }) {
       <tbody>{s.lines.map((l: any) => <tr key={l.price_id}><td>{l.price_number}</td><td className="small">{l.designation}</td><td>{l.unit}</td><td className="num">{fmtM(l.unit_price)}</td><td className="num">{l.cumulative_pct != null ? `${l.cumulative_pct} %` : fmtN(l.cumulative_qty, 3)}</td><td className="num">{fmtN(l.previous_qty, 3)}</td><td className="num">{fmtN(l.period_qty, 3)}</td><td className="num">{fmtM(l.amount_cumulative)}</td><td className="num">{fmtM(l.amount_period)}</td></tr>)}</tbody></table></div>
     <dl className="dl" style={{ marginTop: 10 }}>
       <dt>Brut cumulé</dt><dd>{fmtM(s.gross_cumulative)} {currency}</dd><dt>Brut précédent</dt><dd>{fmtM(s.gross_previous)}</dd><dt>Brut de la période</dt><dd><b>{fmtM(s.gross_period)}</b></dd>
+      {s.revision?.items?.map((r: any) => <React.Fragment key={r.formula_id}><dt>+ Révision — {r.label}</dt><dd>{r.amount == null ? <Badge kind="warn">non calculée (index manquant)</Badge> : <>{fmtM(r.amount)} <span className="small muted">(base {fmtM(r.base)} × (K − 1), K = {r.k} au mois {r.month} ; {r.detail} ; source : {r.source ?? '—'})</span></>}</dd></React.Fragment>)}
+      {s.revision?.total != null && <><dt>Montant révisé de la période</dt><dd><b>{fmtM(s.base_period)}</b></dd></>}
       {(s.deductions ?? []).map((d: any) => <React.Fragment key={d.key}><dt>− {d.label}</dt><dd>{fmtM(d.amount)} <span className="small muted">(base : {d.base} ; source : {d.source})</span></dd></React.Fragment>)}
       {s.tva && <><dt>+ {s.tva.label}</dt><dd>{fmtM(s.tva.amount)} <span className="small muted">({s.tva.source})</span></dd></>}
       <dt>Net de la période</dt><dd><b>{fmtM(s.net_period)}</b></dd>
@@ -137,5 +141,34 @@ function Params() {
   return <>
     <div className="alert warn small">Aucun paramètre (TVA, retenue de garantie, avance, pénalités, délais de paiement) n'est actif sans validation, avec la clause ou la référence de la pièce du marché. Modifier une valeur la remet « à valider ».</div>
     <ResourceTable resKey="finance_params" actions={(f, reload) => f.status !== 'valide' && perms.actions.validate_params ? <button className="small" onClick={async () => { if (await run(() => api.post(P(`/finance_params/${f.id}/validate`)), 'Paramètre validé')) reload(); }}>Valider</button> : null} />
+  </>;
+}
+
+function Penalties({ project }: { project: any }) {
+  const run = useRun(); const perms = usePerms(); const can = perms.actions.decide_penalty;
+  return <>
+    <div className="alert warn small">Le logiciel ne décide d'aucune pénalité. Un constat de retard est enregistré ici ; un calcul peut être proposé avec les paramètres validés (pénalité par jour ou ‰ du marché, plafond). Seule une pénalité <b>décidée</b>, avec la référence et la date de la décision du maître d'ouvrage, est déduite, et une seule fois : dans la première situation approuvée arrêtée après sa date.</div>
+    <ResourceTable resKey="penalties" actions={(p, reload) => can && p.status === 'constatee' ? <>
+      <button className="small" onClick={async () => { if (await run(() => api.post(P(`/penalties/${p.id}/compute`)), 'Calcul proposé')) reload(); }}>Calculer</button>
+      <button className="small primary" onClick={async () => {
+        const amount = prompt(`Montant arrêté par la décision (${project.currency})`, p.computed_amount ?? ''); if (!amount) return;
+        const ref = prompt('Référence de la décision (courrier, OS, décompte notifié…)'); if (!ref) return;
+        const date = prompt('Date de la décision (AAAA-MM-JJ)', today()); if (!date) return;
+        if (await run(() => api.post(P(`/penalties/${p.id}/decide`), { amount: Number(amount.replace(',', '.')), decision_reference: ref, decision_date: date }), 'Décision enregistrée')) reload(); }}>Enregistrer la décision</button>
+      <button className="small danger" onClick={async () => { const reason = prompt('Motif de l\'annulation'); if (reason && await run(() => api.post(P(`/penalties/${p.id}/cancel`), { reason }), 'Annulée')) reload(); }}>Annuler</button>
+    </> : can && p.status === 'decidee' && !p.situation_id ? <button className="small danger" onClick={async () => { const reason = prompt('Motif de l\'annulation de la décision'); if (reason && await run(() => api.post(P(`/penalties/${p.id}/cancel`), { reason }), 'Annulée')) reload(); }}>Annuler</button> : null} />
+  </>;
+}
+
+function Revision() {
+  const run = useRun(); const perms = usePerms(); const [k, setK] = useState<any | null>(null);
+  return <>
+    <div className="alert info small">Coefficient K = a + Σ bᵢ × Iᵢ(m) / Iᵢ(m₀), formule et valeurs d'index <b>saisies d'après les pièces du marché et les publications officielles</b> (aucune valeur fournie par le logiciel). Une formule ne s'applique qu'une fois validée, avec sa source ; une formule par lot, ou une formule générale. Si un index manque, la révision n'est pas calculée (jamais supposée). La révision s'ajoute au montant de la période avant retenues et TVA : ordre à confirmer selon le CPS.</div>
+    <ResourceTable resKey="revision_formulas" actions={(f, reload) => <>
+      <button className="small" onClick={async () => { const month = prompt('Mois à tester (AAAA-MM)', today().slice(0, 7)); if (month) setK(await run(() => api.get(P(`/revision_formulas/${f.id}/k?month=${month}`)))); }}>Tester K</button>
+      {f.status !== 'valide' && perms.actions.validate_params && <button className="small primary" onClick={async () => { if (await run(() => api.post(P(`/revision_formulas/${f.id}/validate`)), 'Formule validée')) reload(); }}>Valider</button>}
+    </>} />
+    {k && <div className={`alert ${k.k == null ? 'warn' : 'info'}`}>{k.formula} — {k.month} : {k.k == null ? `non calculable, index manquant(s) : ${k.missing.join(', ')}` : k.detail}{k.status !== 'valide' ? ' (formule non validée : non appliquée aux situations)' : ''}</div>}
+    <ResourceTable resKey="revision_indices" />
   </>;
 }
